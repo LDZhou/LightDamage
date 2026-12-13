@@ -608,15 +608,18 @@ RunScheduledRefresh = function()
     refreshing = true
     refreshDirty = false
     local _tRefresh = debugprofilestop and debugprofilestop() or nil
-    if ns.CombatTracker then ns.CombatTracker:PullCurrentData() end
-    if ns.DetailView and ns.DetailView:IsVisible() then
-        pcall(function() ns.DetailView:Refresh() end)
-    end
-    if _tRefresh then
+    -- Any error inside the paint used to leave `refreshing` set, so every later
+    -- tick returned at the guard above and the meter stayed on its last frame
+    -- until the window was rebuilt.  Always clear the flag.
+    local ok = pcall(function()
+        if ns.CombatTracker then ns.CombatTracker:PullCurrentData() end
+        if ns.DetailView and ns.DetailView:IsVisible() then ns.DetailView:Refresh() end
+    end)
+    refreshing = false
+    if _tRefresh and ok then
         ns._refreshMs = (ns._refreshMs or 0) + (debugprofilestop() - _tRefresh)
         ns._refreshCount = (ns._refreshCount or 0) + 1
     end
-    refreshing = false
 
     if not WindowShown() then StopRefreshTicker(); return end
     -- Idle and nothing dirty: stop entirely; an event will re-arm us.

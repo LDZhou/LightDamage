@@ -148,7 +148,10 @@ function UI:FillPinnedFromAPI(pinnedBar, listObj, src, rank, mode, maxAmt, sType
     pinnedBar._apiData.sessionID = sessionID
     pinnedBar._apiData.isSecretAmount=amountSecret
     pinnedBar._apiData.isSecretRate=rateSecret
-    pinnedBar._apiData.specIconID = src.specIconID
+    -- Never keep a protected icon ID in the row table: later readers compare it.
+    local rawIconID = src.specIconID
+    pinnedBar._apiData.specIconID = ((not gateway or gateway:IsAccessibleFast(rawIconID))
+        and type(rawIconID) == "number" and rawIconID > 0) and rawIconID or nil
     local snapshot = self:GetLocalPlayerSnapshot()
     local specID = snapshot and snapshot.specID
     pinnedBar._apiData.specID = specID

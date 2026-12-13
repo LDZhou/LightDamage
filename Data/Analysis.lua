@@ -59,6 +59,13 @@ function Analysis:GetSorted(segment, mode)
             elseif mode == "damageTaken" then perSec = pd.damageTakenPerSec
             elseif mode == "avoidableDamageTaken" then perSec = pd.avoidableDamageTakenPerSec
             end
+            -- 合并出来的全程行和旧存档没有这个字段，缺了就只剩总量看不到秒伤。
+            -- 单场战斗仍用暴雪的口径，只有缺值时才用总时长补算。
+            if perSec == nil and (mode == "damage" or mode == "healing"
+                or mode == "damageTaken" or mode == "avoidableDamageTaken") then
+                local dur = segment.duration
+                if type(dur) == "number" and dur > 0 then perSec = value / dur end
+            end
 
             table.insert(result, {
                 guid        = guid,

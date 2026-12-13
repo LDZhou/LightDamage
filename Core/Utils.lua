@@ -84,14 +84,32 @@ function ns:GetClassHex(class)
     return string.format("|cff%02x%02x%02x", c[1]*255, c[2]*255, c[3]*255)
 end
 
+-- specIconID 在战斗中可以是机密数字。比较、当表键、甚至拿返回值做 if 都会报错。
+-- 这里只接受可读数字；机密值交给调用方直接 SetTexture。
+-- 这个函数在每行每帧的渲染路径上，所以走网关的 pcall-free 快速判定。
+local function readableSpecIconID(specIconID)
+    local gateway = ns.DamageMeterGateway
+    local accessible
+    if gateway then
+        accessible = gateway:IsAccessibleFast(specIconID)
+    else
+        accessible = type(issecretvalue) ~= "function"
+            or not (issecretvalue and issecretvalue(specIconID))
+    end
+    if not accessible then return nil end
+    if type(specIconID) == "number" and specIconID > 0 then return specIconID end
+    return nil
+end
+
 -- 统一图标查询: 根据当前图标包返回 specID 对应的图标
 -- 返回 nil 表示完全无图标 (调用者应自行决定是否显示职业图标兜底)
 function ns:GetSpecIcon(specID, class, specIconID)
     local pack = (ns.db and ns.db.display and ns.db.display.iconPack) or "default"
+    specIconID = readableSpecIconID(specIconID)
 
     if pack == "default" then
         -- ★ 优先用 API 直接给的图标值 (队友自己都靠这个, 零延迟、不需要 inspect)
-        if specIconID and specIconID > 0 then return specIconID end
+        if specIconID then return specIconID end
         -- 没拿到 specIconID 时再走 specID 路径 (主要给本地玩家自己用)
         if specID then
             local _, _, _, icon = GetSpecializationInfoByID(specID)
@@ -101,8 +119,8 @@ function ns:GetSpecIcon(specID, class, specIconID)
     end
 
     -- 自定义图标包: specID -> tga 文件名映射
-    -- specID 缺失时, 用 specIconID 反查 specID
-    if not specID and specIconID and specIconID > 0 and ns.ICON_TO_SPECID then
+    -- specID 缺失时, 用可读的 specIconID 反查 specID。机密值不能当表键。
+    if not specID and specIconID and ns.ICON_TO_SPECID then
         specID = ns.ICON_TO_SPECID[specIconID]
     end
     if specID then
@@ -113,7 +131,7 @@ function ns:GetSpecIcon(specID, class, specIconID)
         end
     end
     -- ★ 自定义包匹配失败时, 用 API 给的 specIconID 作二级兜底 (起码能看到一个图标)
-    if specIconID and specIconID > 0 then return specIconID end
+    if specIconID then return specIconID end
     return class and ns.CLASS_ICONS[class] or nil
 end
 
