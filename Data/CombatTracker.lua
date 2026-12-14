@@ -68,8 +68,27 @@ local function normalizeInstanceState(inInstance, instanceType)
     return inInstance and true or false
 end
 
+-- UnitAffectingCombat can return a secret boolean in combat.  Branching on it
+-- throws, and that throw escaped the render tick, which then stopped updating
+-- the meter for the rest of the fight.
+local function unitAffectingCombat(unit)
+    if not unit or not UnitExists(unit) then return false end
+    local ok, value = pcall(UnitAffectingCombat, unit)
+    if not ok then return nil end
+    if type(issecretvalue) == "function" then
+        local secretOk, secret = pcall(issecretvalue, value)
+        if secretOk and secret then return nil end
+    end
+    return value == true
+end
+
 local function isGroupInCombat()
-    if UnitAffectingCombat("player") then return true end
+    local knownInCombat = ns.state and ns.state.inCombat or false
+    local player = unitAffectingCombat("player")
+    if player == true then return true end
+    -- A secret flag cannot say "out of combat", so keep the state the combat
+    -- edges already entered instead of ending the fight early.
+    if player == nil and knownInCombat then return true end
     local rawInInstance, instanceType = IsInInstance()
     local inInstance = normalizeInstanceState(rawInInstance, instanceType)
     -- Outdoor party activity must never create/switch Light Damage Current.
@@ -77,9 +96,16 @@ local function isGroupInCombat()
     if not inInstance or instanceType == "arena" or instanceType == "pvp" then return false end
     local prefix = IsInRaid() and "raid" or "party"
     local count = IsInRaid() and GetNumGroupMembers() or math.max(0, GetNumGroupMembers() - 1)
+    local sawSecret = player == nil
     for i = 1, count do
-        if UnitExists(prefix .. i) and UnitAffectingCombat(prefix .. i) then return true end
+        local unit = prefix .. i
+        if UnitExists(unit) then
+            local flag = unitAffectingCombat(unit)
+            if flag == true then return true end
+            if flag == nil then sawSecret = true end
+        end
     end
+    if sawSecret and knownInCombat then return true end
     return false
 end
 
@@ -2028,7 +2054,7 @@ function CT:RegisterEvents()
                         CT._meterObservedGenerations[generation] = true
                     end
                 end
-                if ns.state.inCombat and not UnitAffectingCombat("player") then CT:StartCombatEdgeWatcher() end
+                if ns.state.inCombat and unitAffectingCombat("player") == false then CT:StartCombatEdgeWatcher() end
             end
             if G then G:MarkDirty("current") end
             if ns.RequestRefresh then ns:RequestRefresh("damage-meter-current") end

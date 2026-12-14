@@ -204,6 +204,18 @@ function CT:MergeLocalSegments(segments, meta)
             if seg[flag] then merged[flag] = true end
         end
     end
+    -- 全程是多个片段合并出来的。mergePlayer 只累加总量，每秒值是各场战斗
+    -- 自己的字段，没有相加，所以合出来的行只有总伤和百分比、没有秒伤。
+    -- 总时长已经累加好了，用总量 / 总时长重新算一份。
+    local mergedDuration = merged.duration or 0
+    if mergedDuration > 0 then
+        for _, player in pairs(merged.players or {}) do
+            player.damagePerSec = (player.damage or 0) / mergedDuration
+            player.healingPerSec = (player.healing or 0) / mergedDuration
+            player.damageTakenPerSec = (player.damageTaken or 0) / mergedDuration
+            player.avoidableDamageTakenPerSec = (player.avoidableDamageTaken or 0) / mergedDuration
+        end
+    end
     table.sort(merged.deathLog, function(a, b)
         if a.isSelf ~= b.isSelf then return a.isSelf end
         return (a.timestamp or 0) > (b.timestamp or 0)
